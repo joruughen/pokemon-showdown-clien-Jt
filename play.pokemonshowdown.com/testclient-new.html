@@ -97,6 +97,16 @@
 				} else {
 					alert('Unrecognised query string syntax: ' + location.search);
 				}
+			} else if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
+				// Royale: served from our own domain (behind Cloudflare), the server is on the same host over HTTPS,
+				// and not registered with the official login server (players choose a name freely)
+				Config.defaultserver = {
+					id: 'royale',
+					host: location.hostname,
+					port: 443,
+					httpport: 443,
+					registered: false
+				};
 			}
 		})();
 	</script>

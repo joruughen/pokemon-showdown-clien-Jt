@@ -738,8 +738,9 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 			this.update({ success: true });
 			return;
 		}
-		// Royale: un servidor local de pruebas (noguestsecurity) acepta el nombre sin el servidor de cuentas
-		if (/^(localhost|127\.0\.0\.1)$/.test(PS.server.host)) {
+		// Royale: a server not registered with the official login server (ours, with noguestsecurity, or a local
+		// test server) takes the name directly, without the login server
+		if (!PS.server.registered) {
 			PS.send(`/trn ${name}`);
 			this.update({ success: true });
 			return;
