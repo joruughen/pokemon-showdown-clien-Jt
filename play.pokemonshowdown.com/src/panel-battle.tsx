@@ -12,7 +12,7 @@ import {
 import { PSIcon, PSPanelWrapper, PSRoomPanel } from "./panels";
 import { ChatLog, ChatRoom, ChatTextEntry, ChatUserList } from "./panel-chat";
 import { FormatDropdown } from "./panel-mainmenu";
-import { Battle, type Pokemon, type ServerPokemon } from "./battle";
+import { Battle, type Pokemon, type ServerPokemon, type Side } from "./battle";
 import { BattleScene } from "./battle-animations";
 import { Dex, TL, toID, type ID } from "./battle-dex";
 import {
@@ -594,6 +594,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		room.log = scene.log;
 		room.log.getHighlight = room.handleHighlight;
 		room.log.isIgnored = room.isIgnored;
+		scene.setSpeed(PS.prefs.royalespeed || 1); // Royale
 		scene.tooltips.unlisten(scene.$frame);
 		scene.tooltips.listen(this.base!);
 		battle.subscribe(() => this.forceUpdate());
@@ -619,8 +620,9 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		if (!room.width) return;
 		const { battleHeight } = this.chooseLayout();
 		this.battleHeight = battleHeight;
-		if (battleHeight !== 360) {
-			room.battle?.scene.$frame!.css('transform', `scale(${battleHeight / 360})`);
+		const frameHeight = room.battle?.scene.frameHeight || 360; // Royale
+		if (battleHeight !== frameHeight) {
+			room.battle?.scene.$frame!.css('transform', `scale(${battleHeight / frameHeight})`);
 		} else {
 			room.battle?.scene.$frame!.css('transform', 'none');
 		}
@@ -632,7 +634,9 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		overlayControls: boolean,
 	} {
 		const room = this.props.room;
-		return PS.chooseBattleLayout(room.width, room.height, PS.prefs.battlelayout);
+		// Royale: wide scene for big free-for-alls
+		const scene = room.battle?.scene;
+		return PS.chooseBattleLayout(room.width, room.height, PS.prefs.battlelayout, scene?.frameWidth, scene?.frameHeight);
 	}
 	/** @deprecated ONLY FOR SHOWDEX */
 	private receiveRequest(request: BattleRequest | null) {}
@@ -645,6 +649,26 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 			<h3>{room.connectError || TL`Error`}</h3>
 			<p class="buttonbar"><button class="button" data-cmd="/close"><strong>{TL`[Close]`}</strong></button></p>
 		</div></div>;
+	}
+	// Royale: animation speed selector (x1/x2/x3)
+	setSpeed = (ev: Event) => {
+		const speed = Number((ev.currentTarget as HTMLElement).dataset.speed) || 1;
+		PS.prefs.set('royalespeed', speed === 1 ? null : speed);
+		(this.props.room.battle?.scene as BattleScene | undefined)?.setSpeed(speed);
+		this.forceUpdate();
+	};
+	renderSpeed() {
+		const room = this.props.room;
+		if (!room.battle || room.battle.ended || room.battle.hardcoreMode) return null;
+		const speed = PS.prefs.royalespeed || 1;
+		return <div class="rr-speed" role="group" aria-label="Velocidad de animación" title="Velocidad de animación">
+			<i class="fa fa-tachometer" aria-hidden></i> {[1, 1.5, 2, 3].map(n => (
+				<button
+					class={`button${speed === n ? ' cur' : ''}`} data-speed={n} onClick={this.setSpeed}
+					aria-pressed={speed === n}
+				>&times;{n}</button>
+			))}
+		</div>;
 	}
 	renderControls(overlayVersion = false, hidePlayerControls = false) {
 		const room = this.props.room;
@@ -722,10 +746,18 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 	}
 	renderPokemonButton(props: {
 		pokemon: Pokemon | ServerPokemon | null, cmd: string, noHPBar?: boolean, disabled?: boolean | 'fade', tooltip: string,
+		/** Royale: owner of the Pokemon, for the free-for-all colour label and the hover highlight */
+		side?: Side | null,
 	}) {
 		const pokemon = props.pokemon;
+		const ffaSide = props.side;
+		const hover = ffaSide ? {
+			onMouseEnter: () => this.props.room.battle?.scene.highlightFFASide(ffaSide.n),
+			onMouseLeave: () => this.props.room.battle?.scene.highlightFFASide(null),
+		} : {};
 		if (!pokemon) {
 			return <button
+				{...hover}
 				data-cmd={props.cmd} class={`${props.disabled ? 'disabled ' : ''}has-tooltip`}
 				aria-disabled={props.disabled}
 				style={props.disabled === 'fade' ? 'opacity: 0.5' : ''} data-tooltip={props.tooltip}
@@ -742,12 +774,14 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 		}
 
 		return <button
+			{...hover}
 			data-cmd={props.cmd} class={`${props.disabled ? 'disabled ' : ''}has-tooltip`}
 			aria-disabled={props.disabled}
 			style={props.disabled === 'fade' ? 'opacity: 0.5' : ''} data-tooltip={props.tooltip}
 		>
 			{PSIcon({ pokemon })}
 			{pokemon.name}
+			{ffaSide && <span class={`ffa-name ffa-p${ffaSide.n + 1}`}> &middot; {ffaSide.name}</span>}
 			{
 				!props.noHPBar && !pokemon.fainted &&
 				<span class={hpColorClass}>
@@ -899,6 +933,41 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 			moveTarget = 'normal';
 		}
 		const moveChoice = choices.stringChoice(choices.current);
+
+		if (battle.gameType === 'freeforall') {
+			// Royale: any other Pokemon is a valid target. T = +(column+1) in the other half,
+			// -(column+1) in our own half. Buttons: top (far) row, then bottom (near) row, left to right
+			// as in the scene (wide scenes list columns 0-3 in both rows; the classic scene mirrors the far row).
+			const userColumn = Math.floor(battle.mySide.n / 2);
+			const wide = battle.playerCount >= 3;
+			const renderRow = (side: Side, sign: '+' | '-') => {
+				const row = side.active.map((pokemon, column) => {
+					const owner = battle.sides.find(s => s.n % 2 === side.n % 2 && Math.floor(s.n / 2) === column);
+					if (wide && !owner) return null;
+					const isSelf = sign === '-' && column === userColumn;
+					let disabled = false;
+					if (moveTarget === 'adjacentAlly' || moveTarget === 'adjacentAllyOrSelf') {
+						disabled = !(moveTarget === 'adjacentAllyOrSelf' && isSelf);
+					} else if (isSelf) {
+						disabled = true;
+					}
+					if (pokemon?.fainted) pokemon = null;
+					return this.renderPokemonButton({
+						pokemon,
+						cmd: disabled ? `` : `/${moveChoice} ${sign}${column + 1}`,
+						disabled: disabled && 'fade',
+						tooltip: `ffapokemon|${owner ? owner.n : side.n}`,
+						side: pokemon ? owner : null,
+					});
+				});
+				return wide || sign === '-' ? row : row.reverse();
+			};
+			return <>
+				{renderRow(battle.farSide, '+')}
+				<div style={{ clear: 'left' }}></div>
+				{renderRow(battle.nearSide, '-')}
+			</>;
+		}
 
 		const userSlot = choices.index() + Math.floor(battle.mySide.n / 2) * battle.pokemonControlled;
 		const userSlotCross = battle.farSide.active.length - 1 - userSlot;
@@ -1441,6 +1510,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 						class={`battle-controls inline-battle${room.width > 660 ? ' wide-controls' : ''}`}
 						role="complementary" aria-label={TL`Battle controls`}
 					>
+						{this.renderSpeed()}
 						{this.renderControls(false, overlayVersion)}
 						{this.renderConnectError()}
 					</div>
@@ -1451,12 +1521,62 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 			</PSPanelWrapper>;
 		}
 
+		// Royale: wide free-for-all scene. The battle on top; under it, the controls (speed, moves, switches) on the
+		// left and the log with the chat on the right, each with its own scroll, so the buttons are always in view.
+		const royaleControlsWidth = 640;
+		if (
+			layout === 'top-and-bottom' && (room.battle?.scene?.frameWidth || 640) > 640 &&
+			room.width >= royaleControlsWidth + 280 && room.height >= battleHeight + 120
+		) {
+			const timer = room.battle && !room.battle.ended && room.request && room.battle.mySide.id === PS.user.userid;
+			return <PSPanelWrapper room={room} focusClick noScroll="hidden">
+				{hardcoreStyle}
+				<div
+					style={`position:relative;height:${battleHeight}px;` + (
+						battleWidth > room.width ? `width:100%;overflow-x:auto;overflow-y:hidden` : ``
+					)}
+				>
+					<div style={`position:relative;height:${battleHeight}px;width:${battleWidth}px;margin:0 auto`}>
+						<BattleDiv room={room} />
+					</div>
+				</div>
+				<div class="rr-controls-pane readable-bg" style={`top:${battleHeight}px;width:${royaleControlsWidth}px`}>
+					<div class="battle-controls wide-controls" role="complementary" aria-label={TL`Battle controls`}>
+						<div class="rr-controls-bar">
+							{this.renderSpeed()}
+							{timer && <TimerButton room={room} top={0} />}
+						</div>
+						{this.renderControls(false, false)}
+						{this.renderConnectError()}
+					</div>
+				</div>
+				<ChatLog
+					class="battle-log hasuserlist" room={room} top={battleHeight} left={royaleControlsWidth}
+					noSubscription hasPreempt
+				>
+					{}
+				</ChatLog>
+				<ChatTextEntry
+					room={room} onMessage={this.send} onKey={this.onKey} left={royaleControlsWidth}
+					tinyLayout={room.width < royaleControlsWidth + 340}
+				/>
+				<ChatUserList room={room} top={battleHeight} left={royaleControlsWidth} minimized />
+				<div class="battle-controls-container"></div>
+			</PSPanelWrapper>;
+		}
+
 		if (layout === 'top-and-bottom') {
 			// phone vertical layout
 			return <PSPanelWrapper room={room} focusClick noScroll="hidden">
 				{hardcoreStyle}
-				<div style={`position:relative;height:${battleHeight}px;width:${battleWidth}px;margin:0 auto`}>
-					<BattleDiv room={room} />
+				<div
+					style={`position:relative;height:${battleHeight}px;` + (
+						battleWidth > room.width ? `width:100%;overflow-x:auto;overflow-y:hidden` : ``
+					)}
+				>
+					<div style={`position:relative;height:${battleHeight}px;width:${battleWidth}px;margin:0 auto`}>
+						<BattleDiv room={room} />
+					</div>
 				</div>
 				{overlayVersion && <div
 					class="overlay-controls"
@@ -1471,6 +1591,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 						class={`battle-controls${room.width > 660 ? ' wide-controls' : ''}`}
 						role="complementary" aria-label={TL`Battle controls`}
 					>
+						{this.renderSpeed()}
 						{this.renderControls(false, overlayVersion)}
 						{this.renderConnectError()}
 					</div>
@@ -1504,6 +1625,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 						>
 							{(room.battle && !room.battle.ended && room.request &&
 								room.battle.mySide.id === PS.user.userid) && <TimerButton room={room} top={0} />}
+							{this.renderSpeed()}
 							{this.renderControls(false, overlayVersion)}
 							{this.renderConnectError()}
 						</div>
@@ -1545,6 +1667,7 @@ class BattlePanel extends PSRoomPanel<BattleRoom> {
 					>
 						{(room.battle && !room.battle.ended && room.request && room.battle.mySide.id === PS.user.userid) &&
 							<TimerButton room={room} top={0} />}
+						{this.renderSpeed()}
 						{this.renderControls(false, overlayVersion)}
 						{this.renderConnectError()}
 					</div>

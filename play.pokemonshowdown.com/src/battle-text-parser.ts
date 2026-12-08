@@ -12,7 +12,7 @@ import { Dex, toID, type ID } from "./battle-dex";
 
 export type Args = [string, ...string[]];
 export type KWArgs = { [kw: string]: string };
-export type SideID = 'p1' | 'p2' | 'p3' | 'p4';
+export type SideID = 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p6' | 'p7' | 'p8'; // Royale: up to 8 sides
 export type InflectionCategories = { [placeholder: string]: string };
 type BattleTextTableName = 'Default' | 'Moves' | 'Abilities' | 'Items';
 type RenderValue = string | {
@@ -27,6 +27,13 @@ export class BattleTextParser {
 	p2 = "Player 2";
 	p3 = "Player 3";
 	p4 = "Player 4";
+	// Royale: FFA with up to 8 players
+	p5 = "Player 5";
+	p6 = "Player 6";
+	p7 = "Player 7";
+	p8 = "Player 8";
+	/** Royale: number of players in a free-for-all (0 if not an FFA); names get a player suffix when > 2 */
+	ffaCount = 0;
 	perspective: SideID;
 	language: string;
 	gen = 9;
@@ -568,9 +575,13 @@ export class BattleTextParser {
 	pokemon(pokemon: string) {
 		if (!pokemon) return '';
 		let side = pokemon.slice(0, 2);
-		if (!['p1', 'p2', 'p3', 'p4'].includes(side)) return `???pokemon:${pokemon}???`;
-		const name = this.pokemonName(pokemon);
-		const isNear = side === this.perspective || side === BattleTextParser.allyID(side as SideID);
+		if (!/^p[1-8]$/.test(side)) return `???pokemon:${pokemon}???`;
+		let name = this.pokemonName(pokemon);
+		if (this.ffaCount > 2) {
+			// Royale: "Charizard (Jorge)", tagged with a player-colour marker (see BattleLog.parseLogMessage)
+			name = `\x01${side.charAt(1)}${name} (${this.trainer(side)})\x02`;
+		}
+		const isNear = side === this.perspective || side === this.allyOf(side as SideID);
 		const template = this.defaultText(isNear ? 'pokemon' : 'opposingPokemon');
 		return this.render(template, { NICKNAME: name });
 	}
@@ -594,10 +605,15 @@ export class BattleTextParser {
 		if (side === 'p2') return this.p2;
 		if (side === 'p3') return this.p3;
 		if (side === 'p4') return this.p4;
+		if (side === 'p5') return this.p5;
+		if (side === 'p6') return this.p6;
+		if (side === 'p7') return this.p7;
+		if (side === 'p8') return this.p8;
 		return `???side:${side}???`;
 	}
 
 	static allyID(sideid: SideID): SideID | '' {
+		if (sideid > 'p4') return ''; // Royale: p5-p8 only exist in FFA
 		if (sideid === 'p1') return 'p3';
 		if (sideid === 'p2') return 'p4';
 		if (sideid === 'p3') return 'p1';
@@ -605,9 +621,14 @@ export class BattleTextParser {
 		return '';
 	}
 
+	/** Royale: no allies in a free-for-all */
+	allyOf(sideid: SideID): SideID | '' {
+		return this.ffaCount ? '' : BattleTextParser.allyID(sideid);
+	}
+
 	team(side: string, isFar = false) {
 		side = side.slice(0, 2);
-		if (side === this.perspective || side === BattleTextParser.allyID(side as SideID)) {
+		if (side === this.perspective || side === this.allyOf(side as SideID)) {
 			return this.defaultText(!isFar ? 'team' : 'opposingTeam');
 		}
 		return this.defaultText(isFar ? 'team' : 'opposingTeam');
@@ -623,7 +644,7 @@ export class BattleTextParser {
 
 	party(side: string) {
 		side = side.slice(0, 2);
-		if (side === this.perspective || side === BattleTextParser.allyID(side as SideID)) {
+		if (side === this.perspective || side === this.allyOf(side as SideID)) {
 			return this.defaultText('party');
 		}
 		return this.defaultText('opposingParty');
@@ -822,7 +843,21 @@ export class BattleTextParser {
 				this.p3 = name;
 			} else if (side === 'p4' && name) {
 				this.p4 = name;
+			} else if (side === 'p5' && name) {
+				this.p5 = name;
+			} else if (side === 'p6' && name) {
+				this.p6 = name;
+			} else if (side === 'p7' && name) {
+				this.p7 = name;
+			} else if (side === 'p8' && name) {
+				this.p8 = name;
 			}
+			return '';
+		}
+
+		case 'playercount': {
+			// Royale
+			this.ffaCount = parseInt(args[1], 10) || 0;
 			return '';
 		}
 

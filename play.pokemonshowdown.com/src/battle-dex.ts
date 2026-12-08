@@ -917,6 +917,8 @@ export const Dex = new class implements ModdedDex {
 		gender?: Dex.GenderName,
 		afd?: boolean,
 		noScale?: boolean,
+		// Royale: smaller Dynamax scale for crowded FFA scenes (default 2)
+		dynamaxScale?: number,
 		mod?: string,
 		dynamax?: boolean,
 	} = { gen: 6 }) {
@@ -1091,9 +1093,10 @@ export const Dex = new class implements ModdedDex {
 			if (spriteData.gen <= 2) spriteData.y += 2;
 		}
 		if (isDynamax && !options.noScale) {
-			spriteData.w *= 2;
-			spriteData.h *= 2;
-			spriteData.y += -22;
+			const dmaxScale = options.dynamaxScale || 2; // Royale
+			spriteData.w *= dmaxScale;
+			spriteData.h *= dmaxScale;
+			spriteData.y += -22 * (dmaxScale - 1);
 		} else if (species.isTotem && !options.noScale) {
 			spriteData.w *= 1.5;
 			spriteData.h *= 1.5;

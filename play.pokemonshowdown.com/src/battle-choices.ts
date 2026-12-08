@@ -17,7 +17,7 @@ import { Dex, toID, type ID } from "./battle-dex";
 
 export interface BattleRequestSideInfo {
 	name: string;
-	id: 'p1' | 'p2' | 'p3' | 'p4';
+	id: 'p1' | 'p2' | 'p3' | 'p4' | 'p5' | 'p6' | 'p7' | 'p8'; // Royale: up to p8
 	pokemon: ServerPokemon[];
 }
 export interface BattleRequestAllyInfo {
@@ -435,7 +435,7 @@ export class BattleChoiceBuilder {
 				// We need to special case 'Conversion 2' so it doesn't get
 				// confused with 'Conversion' erroneously sent with the target
 				// '2' (since Conversion targets 'self', targetLoc can't be 2).
-				if (/\s(?:-|\+)?[1-3]$/.test(choice) && toID(choice) !== 'conversion2') {
+				if (/\s(?:-|\+)?[1-4]$/.test(choice) && toID(choice) !== 'conversion2') {
 					if (current.targetLoc) throw new Error(`Move choice has multiple targets`);
 					current.targetLoc = parseInt(choice.slice(-2), 10);
 					choice = choice.slice(0, -2).trim();

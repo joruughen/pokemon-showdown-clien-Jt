@@ -1503,7 +1503,10 @@ export class ChatUserList extends preact.Component<{
 			style={{ left: this.props.left || 0, top: this.props.top || 0 }}
 		>
 			{!this.props.minimized ? (
-				<div class="userlist-count"><small>{userCountText}</small></div>
+				<><div class="userlist-count"><small>{userCountText}</small></div>
+					{!room.battle && !pmTargetid && room.id !== 'dm-' && <div class="userlist-count"><button
+						data-href="royale-create" class="button small" aria-label="Crear Random Royale"
+					><i class="fa fa-users" aria-hidden></i> Royale</button></div>}{/* Royale */}</>
 			) : room.id === 'dm-' ? (
 				<>
 					<button class="button button-middle" data-cmd="/help">{TL`[Commands]`}</button>
@@ -1519,7 +1522,10 @@ export class ChatUserList extends preact.Component<{
 					<button data-href="battleoptions" class="button button-middle">{TL`[Battle options]`}</button>
 				</>
 			) : (
-				<button data-href="userlist" class="button button-middle">{userCountText}</button>
+				<>
+					<button data-href="userlist" class="button button-middle">{userCountText}</button>
+					<button data-href="royale-create" class="button button-middle">Royale</button>{/* Royale */}
+				</>
 			)}
 			<ul>
 				{room.onlineUsers.map(([userid, name]) => {

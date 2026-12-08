@@ -963,6 +963,9 @@ export class BattleLog {
 		const messages = message.split('\n').map(line => {
 			line = BattleLog.escapeHTML(line);
 			line = line.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+			// Royale: FFA player-colour markers from BattleTextParser#pokemon
+			// eslint-disable-next-line no-control-regex
+			line = line.replace(/\x01([1-8])(.*?)\x02/g, '<span class="ffa-name ffa-p$1">$2</span>');
 			line = line.replace(/\|\|([^|]*)\|\|([^|]*)\|\|/, '<abbr title="$1">$2</abbr>');
 			if (line.startsWith('  ')) line = '<small>' + line.trim() + '</small>';
 			return line;

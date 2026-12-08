@@ -135,6 +135,8 @@ class PSPrefs extends PSStreamModel<string | null> {
 	spectatefromstart: boolean | null = null;
 	battlelayout: BattleLayoutPreference | null = null;
 	rightpanelbattles: boolean | null = null;
+	// Royale: animation speed multiplier (1, 1.5, 2 or 3)
+	royalespeed: number | null = null;
 	disallowspectators: boolean | null = null;
 	starredformats: { [formatid: string]: true | undefined } | null = null;
 	openformats: { [section: string]: boolean | undefined } | null = null;
@@ -736,6 +738,12 @@ class PSUser extends PSStreamModel<PSLoginState | null> {
 			this.update({ success: true });
 			return;
 		}
+		// Royale: un servidor local de pruebas (noguestsecurity) acepta el nombre sin el servidor de cuentas
+		if (/^(localhost|127\.0\.0\.1)$/.test(PS.server.host)) {
+			PS.send(`/trn ${name}`);
+			this.update({ success: true });
+			return;
+		}
 		this.loggingIn = name;
 		this.update(null);
 		PSLoginServer.rawQuery(
@@ -1285,6 +1293,14 @@ export class PSRoom extends PSStreamModel<Args | null> implements RoomOptions {
 		return parsedCommands;
 	}
 	globalClientCommands = this.parseClientCommands({
+		'royalepanel'(target) {
+			// Royale: opens the "Crear Random Royale" panel; `/royalepanel <battle room> <code>` edits a waiting room's rules
+			const [battle, code] = target.trim().split(/ (.*)/s);
+			const args = battle?.startsWith('battle-') ? { battle, code: code || '' } : undefined;
+			// a panel that is already open keeps its old mode and rules: open a fresh one
+			if (PS.rooms['royale-create']) PS.leave('royale-create' as RoomID);
+			PS.join('royale-create' as RoomID, { parentElem: this.currentElement || undefined, args });
+		},
 		'language'(target) {
 			if (!target) return true;
 			if (['auto', 'automatic'].includes(toID(target))) {
@@ -2068,8 +2084,13 @@ export const PS = new class extends PSModel {
 				(newWidth < 500)) {
 				return true;
 			}
-			const oldLayoutState = this.chooseBattleLayout(oldWidth, oldHeight, this.prefs.battlelayout);
-			const newLayoutState = this.chooseBattleLayout(newWidth, newHeight, this.prefs.battlelayout);
+			const scene = (room as any).battle?.scene as { frameWidth: number, frameHeight: number } | undefined; // Royale
+			const oldLayoutState = this.chooseBattleLayout(
+				oldWidth, oldHeight, this.prefs.battlelayout, scene?.frameWidth, scene?.frameHeight
+			);
+			const newLayoutState = this.chooseBattleLayout(
+				newWidth, newHeight, this.prefs.battlelayout, scene?.frameWidth, scene?.frameHeight
+			);
 			if (oldLayoutState.layout !== newLayoutState.layout ||
 				oldLayoutState.battleHeight !== newLayoutState.battleHeight ||
 				oldLayoutState.battleWidth !== newLayoutState.battleWidth ||
@@ -2079,9 +2100,23 @@ export const PS = new class extends PSModel {
 		}
 		return false;
 	}
-	chooseBattleLayout(width: number, height: number, preference?: BattleLayoutPreference | null) {
-		let scale = Math.min(1, width / 640, height / 360);
-		const uncappedBattleHeight = Math.round(360 * scale);
+	chooseBattleLayout(
+		width: number, height: number, preference?: BattleLayoutPreference | null, frameWidth = 640, frameHeight = 360
+	) {
+		if (frameWidth > 640) {
+			// Royale: wide free-for-all scene. Always stacked (battle on top, chat below); it shrinks only down
+			// to 75% and then the frame scrolls horizontally instead of becoming unreadable.
+			const wideScale = Math.max(0.75, Math.min(1, width / frameWidth));
+			const wideHeight = Math.round(frameHeight * wideScale);
+			return {
+				layout: 'top-and-bottom' as BattlePanelLayout,
+				battleHeight: wideHeight,
+				battleWidth: Math.round(frameWidth * wideScale),
+				overlayControls: height < wideHeight + 180,
+			};
+		}
+		let scale = Math.min(1, width / 640, height / frameHeight);
+		const uncappedBattleHeight = Math.round(frameHeight * scale);
 		let layout: BattlePanelLayout = width > 780 ? 'side-by-side' :
 			height < uncappedBattleHeight + 150 ? 'scrolling' : 'top-and-bottom';
 
@@ -2092,10 +2127,10 @@ export const PS = new class extends PSModel {
 		if (layout === 'side-by-side' && width >= 500) {
 			scale = Math.min(scale, Math.max(0, width - 180) / 640);
 		} else if (layout === 'top-and-bottom') {
-			scale = Math.min(scale, Math.max(0, height - 180) / 360);
+			scale = Math.min(scale, Math.max(0, height - 180) / frameHeight);
 		}
 
-		const battleHeight = Math.round(360 * scale);
+		const battleHeight = Math.round(frameHeight * scale);
 		const battleWidth = Math.round(640 * scale);
 		let overlayControls = height < battleHeight + 180;
 		if (preferredLayout) {

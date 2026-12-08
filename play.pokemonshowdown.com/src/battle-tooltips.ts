@@ -359,6 +359,16 @@ export class BattleTooltips {
 			}
 			break;
 		}
+		case 'ffapokemon': { // Royale: ffapokemon|SIDEN (0-based side index in a free-for-all)
+			const side = this.battle.sides[parseInt(args[1], 10)];
+			if (!side) return false;
+			const pokemon = side.active[Math.floor(side.n / 2)];
+			if (!pokemon) return false;
+			let serverPokemon = null;
+			if (side === this.battle.mySide && this.battle.myPokemon) serverPokemon = this.battle.myPokemon[0];
+			buf = this.showPokemonTooltip(pokemon, serverPokemon, true);
+			break;
+		}
 		case 'activepokemon': { // activepokemon|SIDE|ACTIVE
 			// mouse over active pokemon
 			// pokemon definitely exists, serverPokemon maybe
@@ -935,6 +945,10 @@ export class BattleTooltips {
 			name += `<small>${speciesSuffix}</small>`;
 		}
 
+		if (clientPokemon?.side?.battle && this.battle.playerCount > 2 && clientPokemon.side.name) {
+			// Royale: "Species · Player" in the player's colour
+			name += ` <small class="ffa-name ffa-p${clientPokemon.side.n + 1}">\u00B7 ${BattleLog.escapeHTML(clientPokemon.side.name)}</small>`;
+		}
 		let levelBuf = (pokemon.level !== 100 ? ` <small>${TL`Level`} ${pokemon.level}</small>` : ``);
 		if (!illusionIndex || illusionIndex === 1) {
 			text += `<h2>${name}${genderBuf}${illusionIndex ? '' : levelBuf}<br />`;

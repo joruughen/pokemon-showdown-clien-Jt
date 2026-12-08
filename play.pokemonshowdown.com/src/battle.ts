@@ -671,7 +671,7 @@ export class Side {
 	constructor(battle: Battle, n: number) {
 		this.battle = battle;
 		this.n = n;
-		this.sideid = ['p1', 'p2', 'p3', 'p4'][n] as SideID;
+		this.sideid = `p${n + 1}` as SideID; // Royale: up to p8
 		this.isFar = !!(n % 2);
 	}
 
@@ -1142,6 +1142,13 @@ export class Battle {
 	p2: Side = null!;
 	p3?: Side = null!;
 	p4?: Side = null!;
+	// Royale: FFA with up to 8 players
+	p5?: Side = null!;
+	p6?: Side = null!;
+	p7?: Side = null!;
+	p8?: Side = null!;
+	/** Royale: number of players announced by |playercount| (0 = not an FFA / unknown) */
+	playerCount = 0;
 	pokemonControlled = 0;
 	sides: Side[] = null!;
 	myPokemon: ServerPokemon[] | null = null;
@@ -1241,11 +1248,13 @@ export class Battle {
 		} else {
 			this.messageShownTime = 1;
 		}
-		if (width && width < 640) {
-			const scale = (width / 640);
+		const frameWidth = this.scene.frameWidth || 640; // Royale: wider/taller scene for free-for-alls
+		const frameHeight = this.scene.frameHeight || 360;
+		if (width && width < frameWidth) {
+			const scale = (width / frameWidth);
 			this.scene.$frame?.css('transform', `scale(${scale})`);
 			this.scene.$frame?.css('transform-origin', 'top left');
-			this.scene.$frame?.css('margin-bottom', `${360 * scale - 360}px`);
+			this.scene.$frame?.css('margin-bottom', `${frameHeight * scale - frameHeight}px`);
 			// this.$foeHint.css('transform', 'scale(' + scale + ')');
 		} else {
 			this.scene.$frame?.css('transform', 'none');
@@ -1362,6 +1371,10 @@ export class Battle {
 		this.p2 = null!;
 		this.p3 = null!;
 		this.p4 = null!;
+		this.p5 = null!;
+		this.p6 = null!;
+		this.p7 = null!;
+		this.p8 = null!;
 	}
 
 	log(args: Args, kwArgs?: KWArgs, preempt?: boolean) {
@@ -1392,9 +1405,9 @@ export class Battle {
 		}
 		this.nearSide.isFar = false;
 		this.farSide.isFar = true;
-		if (this.sides.length > 2) {
-			this.sides[this.nearSide.n + 2].isFar = false;
-			this.sides[this.farSide.n + 2].isFar = true;
+		// Royale: every side belongs to a half (n % 2); the viewer's half is the near row
+		for (let i = 2; i < this.sides.length; i++) {
+			this.sides[i].isFar = (this.sides[i].n % 2) !== this.nearSide.n;
 		}
 
 		this.resetToCurrentTurn();
@@ -1494,8 +1507,12 @@ export class Battle {
 			// Court Change rotates side conditions clockwise in a free-for-all
 
 			// the list of all sides in clockwise order
-			const sides = [this.sides[0], this.sides[3], this.sides[1], this.sides[2]];
-			const temp: { [k: number]: Side["sideConditions"] } = { 0: {}, 1: {}, 2: {}, 3: {} };
+			// Royale: generalised to N sides, same ring as the server's Court Change
+			const half0 = this.sides.filter(side => side.n % 2 === 0);
+			const half1 = this.sides.filter(side => side.n % 2 === 1);
+			const sides = [half0[0], ...half1.reverse(), ...half0.slice(1).reverse()];
+			const temp: { [k: number]: Side["sideConditions"] } = {};
+			for (const side of sides) temp[side.n] = {};
 			for (const side of sides) {
 				for (const id in side.sideConditions) {
 					if (!sideConditions.includes(id)) continue;
@@ -1503,10 +1520,10 @@ export class Battle {
 					side.removeSideCondition(id);
 				}
 			}
-			for (let i = 0; i < 4; i++) {
+			for (let i = 0; i < sides.length; i++) {
 				const sourceSide = sides[i]; // the current side in rotation
 				const sourceSideConditions = temp[sourceSide.n];
-				const targetSide = sides[(i + 1) % 4]; // the next side in rotation
+				const targetSide = sides[(i + 1) % sides.length]; // the next side in rotation
 				for (const id in sourceSideConditions) {
 					targetSide.sideConditions[id] = sourceSideConditions[id];
 					this.scene.addSideCondition(targetSide.n, id as ID);
@@ -3457,11 +3474,43 @@ export class Battle {
 
 		return null;
 	}
+	/**
+	 * Royale: (re)build the sides of a multi/FFA battle. Sides of the same half
+	 * (n % 2) share one `active` array, indexed by column (floor(n / 2)).
+	 */
+	setupFFASides(count: number) {
+		this.playerCount = this.gameType === 'freeforall' ? count : 0;
+		this.pokemonControlled = 1;
+		const fields = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p7', 'p8'] as const;
+		for (let n = 2; n < count; n++) {
+			if (!this[fields[n]]) this[fields[n]] = new Side(this, n);
+		}
+		for (let n = count; n < 8; n++) {
+			if (n >= 2 && this[fields[n]]) {
+				this[fields[n]]!.destroy();
+				this[fields[n]] = null!;
+			}
+		}
+		this.sides = fields.slice(0, count).map(id => this[id]!);
+		const perHalf = count > 4 ? 4 : 2;
+		const near = this.nearSide.n;
+		for (const side of this.sides) {
+			if (side.n < 2) {
+				side.active = Array(perHalf).fill(null);
+			} else {
+				side.foe = this.sides[(side.n + 1) % 2];
+				side.active = this.sides[side.n % 2].active;
+				side.isFar = (side.n % 2) !== near;
+			}
+		}
+	}
 	getSide(sidename: string): Side {
 		if (sidename === 'p1' || sidename.startsWith('p1:')) return this.p1;
 		if (sidename === 'p2' || sidename.startsWith('p2:')) return this.p2;
 		if ((sidename === 'p3' || sidename.startsWith('p3:')) && this.p3) return this.p3;
 		if ((sidename === 'p4' || sidename.startsWith('p4:')) && this.p4) return this.p4;
+		// Royale: p5-p8
+		if (/^p[5-8](:|$)/.test(sidename) && this.sides[+sidename.charAt(1) - 1]) return this.sides[+sidename.charAt(1) - 1];
 		if (this.nearSide.id === sidename) return this.nearSide;
 		if (this.farSide.id === sidename) return this.farSide;
 		if (this.nearSide.name === sidename) return this.nearSide;
@@ -3557,24 +3606,13 @@ export class Battle {
 			case 'multi':
 			case 'freeforall':
 				this.pokemonControlled = 1;
-				if (!this.p3) this.p3 = new Side(this, 2);
-				if (!this.p4) this.p4 = new Side(this, 3);
-				this.p3.foe = this.p2;
-				this.p4.foe = this.p1;
-
+				this.setupFFASides(4);
 				if (args[1] === 'multi') {
-					this.p4.ally = this.p2;
-					this.p3.ally = this.p1;
-					this.p1.ally = this.p3;
-					this.p2.ally = this.p4;
+					this.p4!.ally = this.p2;
+					this.p3!.ally = this.p1;
+					this.p1.ally = this.p3!;
+					this.p2.ally = this.p4!;
 				}
-
-				this.p3.isFar = this.p1.isFar;
-				this.p4.isFar = this.p2.isFar;
-				this.sides = [this.p1, this.p2, this.p3, this.p4];
-				// intentionally sync p1/p3 and p2/p4's active arrays
-				this.p1.active = this.p3.active = [null, null];
-				this.p2.active = this.p4.active = [null, null];
 				break;
 			case 'doubles':
 				this.nearSide.active = [null, null];
@@ -3594,6 +3632,17 @@ export class Battle {
 			this.scene.resetSides();
 			break;
 		}
+		case 'playercount': {
+			// Royale: |playercount|N (2-8) follows |gametype|freeforall
+			const count = parseInt(args[1], 10);
+			if (this.gameType === 'freeforall' && count >= 2 && count <= 8) {
+				this.setupFFASides(count);
+				this.scene.updateGen();
+				this.scene.resetSides();
+			}
+			this.log(args);
+			break;
+		}
 		case 'rule': {
 			let ruleName = args[1].split(': ')[0];
 			if (ruleName === 'Species Clause') this.speciesClause = true;
@@ -3603,6 +3652,7 @@ export class Battle {
 			}
 			if (ruleName === 'Exact HP Mod') this.reportExactHP = true;
 			if (ruleName === 'HP Percentage Mod') this.hpPercentageMod = true;
+			if (ruleName === 'Royale Trainers') this.scene.setTrainers(true); // Royale
 			this.rules[ruleName] = 1;
 			this.log(args);
 			break;
@@ -3696,6 +3746,8 @@ export class Battle {
 		}
 		case 'player': {
 			let side = this.getSide(args[1]);
+			// Royale: in a waiting room, p3..p8 join before the battle creates their sides
+			if (!side.setName) break;
 			side.setName(args[2]);
 			if (args[3]) side.setAvatar(args[3]);
 			if (args[4]) side.rating = args[4];
@@ -3728,8 +3780,7 @@ export class Battle {
 			break;
 		}
 		case 'clearpoke': {
-			this.p1.clearPokemon();
-			this.p2.clearPokemon();
+			for (const side of this.sides) side.clearPokemon(); // Royale: all sides
 			break;
 		}
 		case 'poke': {

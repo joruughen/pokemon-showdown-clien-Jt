@@ -44,12 +44,25 @@ export class BattleScene implements BattleSceneStub {
 	battle: Battle;
 	animating = true;
 	acceleration = 1;
+	// Royale: user animation speed (x1/x1.5/x2/x3), multiplies the automatic acceleration
+	speedFactor = 1;
 
 	/** Note: Not the actual generation of the battle, but the gen of the sprites/background */
 	gen = 7;
 	mod = '';
 	/** 1 = singles, 2 = doubles, 3 = triples */
 	activeCount = 1;
+	/** Royale: scene size. Wide (two rows of up to 4 columns) for free-for-alls with more than 4 players. */
+	frameWidth = 640;
+	frameHeight = 360;
+	wide = false;
+	/** Royale: columns per row in the two-row scene */
+	wideCols = 2;
+	/** Royale: show each player's trainer next to its column (rule Royale Trainers); the columns get wider */
+	trainers = false;
+	/** Royale: pixels between columns (wider with trainers) */
+	wideSpacing = 290;
+	$plates: JQuery = null!;
 
 	numericId = 0;
 	$frame: JQuery;
@@ -158,6 +171,7 @@ export class BattleScene implements BattleSceneStub {
 		this.$bgEffect = $('<div></div>');
 		this.$sprite = $('<div></div>');
 
+		this.updateFrame(true);
 		this.$sprites = [$('<div></div>'), $('<div></div>')];
 		this.$spritesFront = [$('<div></div>'), $('<div></div>')];
 		this.sideConditions = [{}, {}];
@@ -169,6 +183,7 @@ export class BattleScene implements BattleSceneStub {
 
 		this.$stat = $(eHTML`<div role="complementary" aria-label="${TL`Active Pokémon`}"></div>`);
 		this.$fx = $('<div></div>');
+		this.$plates = $('<div class="ffa-plates"></div>');
 		this.$leftbar = $(eHTML`<div class="leftbar" role="complementary" aria-label="${TL`Your team`}"></div>`);
 		this.$rightbar = $(eHTML`<div class="rightbar" role="complementary" aria-label="${TL`Opponent's team`}"></div>`);
 		this.$turn = $('<div></div>');
@@ -184,6 +199,7 @@ export class BattleScene implements BattleSceneStub {
 		this.$battle.append(this.$sprite);
 		this.$battle.append(this.$stat);
 		this.$battle.append(this.$fx);
+		this.$battle.append(this.$plates);
 		this.$battle.append(this.$leftbar);
 		this.$battle.append(this.$rightbar);
 		this.$battle.append(this.$turn);
@@ -368,9 +384,16 @@ export class BattleScene implements BattleSceneStub {
 			1.5 - 0.5 * ((loc.z!) / 200));
 		if (scale < 0.1) scale = 0.1;
 
-		left += (410 - 190) * ((loc.z!) / 200);
-		top += (135 - 245) * ((loc.z!) / 200);
-		left += Math.floor(loc.x! * scale);
+		if (this.wide) {
+			// Royale: two rows (near z=0 at the bottom, far z=200 at the top), x is a constant 1.25 px per unit
+			left = this.frameWidth / 2 + Math.floor(loc.x! * 1.25);
+			const nearTop = this.wideRow(false).sprite;
+			top = nearTop + (this.wideRow(true).sprite - nearTop) * ((loc.z!) / 200);
+		} else {
+			left += (410 - 190) * ((loc.z!) / 200);
+			top += (135 - 245) * ((loc.z!) / 200);
+			left += Math.floor(loc.x! * scale);
+		}
 		top -= Math.floor(loc.y! * scale /* - loc.x * scale / 4 */);
 		let width = Math.floor(obj.w * scale * loc.xscale!);
 		let height = Math.floor(obj.h * scale * loc.yscale!);
@@ -575,6 +598,68 @@ export class BattleScene implements BattleSceneStub {
 		moveAnim.prepareAnim(this, [attacker.sprite, defender.sprite]);
 	}
 
+	/** Royale: column x (sprite units) of a free-for-all side in the wide scene */
+	static readonly WIDE_SPACING = 290;
+	wideColumnX(side: Side) {
+		return (Math.floor(side.n / 2) - (this.wideCols - 1) / 2) * this.wideSpacing / 1.25;
+	}
+	/**
+	 * Royale: vertical layout of a row in the wide scene (pixel tops of the Pokemon, statbar and plate or trainer).
+	 * With trainers the scene is taller and each trainer, as in the classic free-for-all, replaces the plate.
+	 */
+	wideRow(isFar: boolean) {
+		if (this.trainers) return isFar ? { sprite: 140, statbar: 26, plate: 6 } : { sprite: 395, statbar: 280, plate: 260 };
+		return isFar ? { sprite: 140, statbar: 58, plate: 4 } : { sprite: 355, statbar: 242, plate: 188 };
+	}
+	/** Royale: pixel x of the centre of a column in the wide scene */
+	wideCenterX(column: number) {
+		return this.frameWidth / 2 + (column - (this.wideCols - 1) / 2) * this.wideSpacing;
+	}
+	/** Royale: resize the frame for wide free-for-alls; returns true if the size changed */
+	updateFrame(noNotify?: boolean) {
+		// two rows (viewer's half at the bottom) for every free-for-all with 3+ players
+		const players = this.battle.playerCount || 0;
+		const wide = players >= 3;
+		this.wideCols = Math.max(2, Math.ceil(players / 2));
+		const width = wide ? Math.max(640, this.wideCols * this.wideSpacing + 40) : 640;
+		const height = wide ? (this.trainers ? 520 : 480) : 360;
+		const changed = width !== this.frameWidth || height !== this.frameHeight;
+		this.wide = wide;
+		this.frameWidth = width;
+		this.frameHeight = height;
+		this.$frame.toggleClass('battle-wide', wide);
+		this.$frame.toggleClass('battle-trainers', wide && this.trainers); // Royale
+		if (this.$battle) {
+			const size = wide ? { width, height } : { width: '', height: '' };
+			this.$frame.css(size);
+			this.$battle.css(size);
+			// Royale: a normal battle shows the 640x360 middle of the 700x500 backdrop (the rest, like the plain
+			// strip at the bottom, is never meant to be seen), so only that part is stretched over the wide frame
+			const sx = width / 640;
+			const sy = height / 360;
+			this.$bg?.css(wide ? {
+				width, height, left: 0, top: 0,
+				backgroundSize: `${Math.round(700 * sx)}px ${Math.round(500 * sy)}px`,
+				backgroundPosition: `${Math.round(-50 * sx)}px ${Math.round(-90 * sy)}px`,
+			} : {
+				width: '', height: '', left: '', top: '', backgroundSize: '', backgroundPosition: '',
+			});
+			this.$battle.toggleClass('wide', wide);
+		}
+		if (changed && !noNotify) this.battle.subscription?.('callback');
+		return changed;
+	}
+	/** Royale: highlight one player's active Pokemon (hovering a target button) */
+	highlightFFASide(n: number | null) {
+		this.$frame.find('.ffa-hl').removeClass('ffa-hl');
+		if (n === null) return;
+		const side = this.battle.sides[n];
+		if (!side) return;
+		const pokemon = side.active[Math.floor(n / 2)];
+		pokemon?.sprite?.$el?.addClass('ffa-hl');
+		pokemon?.sprite?.$statbar?.addClass('ffa-hl');
+		this.$plates.find(`.ffa-plate-${n}`).addClass('ffa-hl');
+	}
 	updateGen() {
 		let gen = this.battle.gen;
 		if (Dex.prefs('nopastgens')) gen = 6;
@@ -761,6 +846,10 @@ export class BattleScene implements BattleSceneStub {
 		);
 	}
 	updateSidebar(side: Side) {
+		if (this.wide) {
+			this.updatePlates();
+			return;
+		}
 		if (this.battle.gameType === 'freeforall') {
 			this.updateLeftSidebar();
 			this.updateRightSidebar();
@@ -797,8 +886,59 @@ export class BattleScene implements BattleSceneStub {
 		}
 	}
 	updateSidebars() {
+		if (this.wide) {
+			this.updatePlates();
+			return;
+		}
 		this.updateLeftSidebar();
 		this.updateRightSidebar();
+	}
+	/** Royale: one trainer box per player (name + team icons), above its statbar, in the wide scene */
+	updatePlates() {
+		this.$leftbar.html('');
+		this.$rightbar.html('');
+		let buf = '';
+		for (const side of this.battle.sides) {
+			const column = Math.floor(side.n / 2);
+			const x = this.wideCenterX(column) - 90;
+			// bottom row halves are the viewer's; top row is the other half
+			const top = this.wideRow(!!side.isFar).plate;
+			const icons: string[] = [];
+			for (let i = 0; i < 6; i++) {
+				const poke = side.pokemon[i];
+				if (i >= side.totalPokemon) {
+					icons.push(`<span class="picon" style="${Dex.getPokemonIcon('pokeball-none')}"></span>`);
+				} else if (!poke) {
+					icons.push(`<span class="picon" style="${Dex.getPokemonIcon('pokeball')}"></span>`);
+				} else if (poke.fainted) {
+					icons.push(`<span class="picon" style="${Dex.getPokemonIcon('pokeball-fainted')}"></span>`);
+				} else {
+					const tip = ` class="picon has-tooltip" data-tooltip="pokemon|${side.n}|${i}"`;
+					icons.push(`<span${tip} style="${Dex.getPokemonIcon(poke, !side.isFar)}"></span>`);
+				}
+			}
+			const name = BattleLog.escapeHTML(side.name || `Player ${side.n + 1}`);
+			if (this.trainers) {
+				// Royale: like the classic free-for-all sidebar: name, trainer and team, left of the Pokemon
+				let avatar = Dex.resolveAvatar(side.avatar || 'unknown');
+				let noflip = '';
+				if (avatar.includes('unknown.png') || avatar.includes('unknownf.png')) {
+					avatar = avatar.replace('unknown.png', 'unknown-flipped.png').replace('unknownf.png', 'unknownf-flipped.png');
+					noflip = ' noflip';
+				}
+				const faded = side.name ? '' : ';opacity:0.4';
+				buf += `<div class="ffa-trainer ffa-plate-${side.n} ffa-p${side.n + 1}" style="left:${x - 116}px;top:${top}px${faded}">` +
+					`<strong class="ffa-name ffa-p${side.n + 1}">${name}</strong>` +
+					`<div class="trainersprite${noflip}" style="background-image:url(${avatar})"></div>` +
+					`<div class="teamicons">${icons.slice(0, 3).join('')}</div>` +
+					`<div class="teamicons">${icons.slice(3).join('')}</div></div>`;
+				continue;
+			}
+			buf += `<div class="ffa-plate ffa-plate-${side.n} ffa-p${side.n + 1}" style="left:${x}px;top:${top}px">` +
+				`<strong>${name}</strong>` +
+				`<div class="teamicons">${icons.join('')}</div></div>`;
+		}
+		this.$plates.html(buf);
 	}
 	updateStatbars() {
 		for (const side of this.battle.sides) {
@@ -809,6 +949,7 @@ export class BattleScene implements BattleSceneStub {
 	}
 
 	resetSides(skipEmpty?: boolean) {
+		this.updateFrame();
 		if (!skipEmpty) {
 			for (const $spritesContainer of this.$sprites) {
 				$spritesContainer.empty();
@@ -829,13 +970,25 @@ export class BattleScene implements BattleSceneStub {
 
 			side.missedPokemon.sprite.isMissedPokemon = true;
 		}
-		if (this.battle.sides.length > 2 && this.sideConditions.length === 2) {
-			this.sideConditions.push({}, {});
+		while (this.sideConditions.length < this.battle.sides.length) {
+			this.sideConditions.push({});
 		}
 		this.rebuildTooltips();
+		if (this.wide) this.updatePlates();
 	}
 	rebuildTooltips() {
 		let tooltipBuf = '';
+		if (this.wide) {
+			// Royale: one hit box per player
+			for (const side of this.battle.sides) {
+				const left = this.wideCenterX(Math.floor(side.n / 2)) - 65;
+				const top = this.wideRow(!!side.isFar).statbar + 12;
+				tooltipBuf += `<div class="has-tooltip" style="position:absolute;top:${top}px;left:${left}px;width:130px;height:${side.isFar ? 110 : 170}px;` +
+					`" data-id="p${side.n + 1}" data-tooltip="ffapokemon|${side.n}" data-ownheight="1"></div>`;
+			}
+			this.$tooltips.html(tooltipBuf);
+			return;
+		}
 		const tooltips = this.battle.gameType === 'freeforall' ? {
 			// FFA battles are visually rendered as triple battle with the center slots empty
 			// so we swap the 2nd and 3rd tooltips on each side
@@ -1129,12 +1282,34 @@ export class BattleScene implements BattleSceneStub {
 			this.acceleration = (this.battle.messageFadeTime < 150 ? 2 : 1);
 			if (this.battle.messageFadeTime < 50) this.acceleration = 3;
 		}
+		// Royale: user speed setting
+		this.acceleration *= this.speedFactor;
+	}
+	// Royale: Dynamax would cover statbars and plates in the crowded FFA scene, so shrink it
+	dynamaxScale() {
+		return this.battle.playerCount >= 3 ? 1.3 : undefined;
+	}
+	/** Royale: turn the trainers on or off (rule Royale Trainers) and re-lay out the wide scene */
+	setTrainers(on: boolean) {
+		if (this.trainers === on) return;
+		this.trainers = on;
+		this.wideSpacing = on ? 380 : BattleScene.WIDE_SPACING;
+		if (!this.wide) return;
+		this.updateFrame();
+		this.rebuildTooltips();
+		this.updatePlates();
+	}
+	// Royale: set the user animation speed
+	setSpeed(speed: number) {
+		this.speedFactor = speed >= 1 ? speed : 1;
+		this.updateAcceleration();
 	}
 
 	addPokemonSprite(pokemon: Pokemon) {
 		const sprite = new PokemonSprite(Dex.getSpriteData(pokemon, pokemon.side.isFar, {
 			gen: this.gen,
 			mod: this.mod,
+			dynamaxScale: this.dynamaxScale(), // Royale
 		}), {
 			x: pokemon.side.x,
 			y: pokemon.side.y,
@@ -1151,7 +1326,9 @@ export class BattleScene implements BattleSceneStub {
 		const spriteIndex = +side.isFar;
 		let x = side.x;
 		let y = side.y;
-		if (this.battle.gameType === 'freeforall') {
+		if (this.wide) {
+			x = this.wideColumnX(side);
+		} else if (this.battle.gameType === 'freeforall') {
 			x += side.isFar ? 20 : -20;
 			if (side.n > 1) {
 				x += (side.isFar ? -140 : 140);
@@ -1431,6 +1608,7 @@ export class BattleScene implements BattleSceneStub {
 			for (const id in this.sideConditions[siden]) {
 				this.removeSideCondition(siden, id as ID);
 			}
+			if (!this.battle.sides[siden]) continue;
 			for (const id in this.battle.sides[siden].sideConditions) {
 				this.addSideCondition(siden, id as ID, true);
 			}
@@ -2150,6 +2328,7 @@ export class PokemonSprite extends Sprite {
 			this.sp = Dex.getSpriteData(pokemon, this.isFrontSprite, {
 				gen: this.scene.gen,
 				mod: this.scene.mod,
+				dynamaxScale: this.scene.dynamaxScale(), // Royale
 			});
 		} else if (this.oldsp) {
 			this.sp = this.oldsp;
@@ -2222,6 +2401,17 @@ export class PokemonSprite extends Sprite {
 		}
 	}
 	recalculatePos(slot: number) {
+		if (this.scene.wide) {
+			// Royale: column = slot; fixed statbar rows (see BattleScene#updatePlates for the plates above them)
+			this.x = (slot - (this.scene.wideCols - 1) / 2) * this.scene.wideSpacing / 1.25;
+			this.y = 0;
+			const widePos = this.scene.pos({ x: this.x, y: 0, z: this.z }, { w: 0, h: 96 });
+			this.left = widePos.left;
+			this.top = widePos.top + 40;
+			this.statbarLeft = widePos.left - 80;
+			this.statbarTop = this.scene.wideRow(this.isFrontSprite).statbar;
+			return;
+		}
 		let moreActive = this.scene.activeCount - 1;
 		let statbarOffset = 0;
 		const isFFA = this.scene.battle.gameType === 'freeforall';
@@ -2555,6 +2745,7 @@ export class PokemonSprite extends Sprite {
 		let sp = Dex.getSpriteData(pokemon, this.isFrontSprite, {
 			gen: this.scene.gen,
 			mod: this.scene.mod,
+			dynamaxScale: this.scene.dynamaxScale(), // Royale
 		});
 		let oldsp = this.sp;
 		if (isPermanent) {
@@ -2761,11 +2952,14 @@ export class PokemonSprite extends Sprite {
 			this.scene.activeCount === 3 ? ' centerstatbar' : ' rightstatbar',
 			' rightstatbar',
 		];
-		return position[slot];
+		return position[slot] || ' rightstatbar';
 	}
 
 	getStatbarHTML(pokemon: Pokemon) {
-		let buf = '<div class="statbar' + (this.isFrontSprite ? ' lstatbar' : ' rstatbar') + this.getClassForPosition(pokemon.slot) + '" style="display: none">';
+		// Royale: free-for-alls with 3+ players show the owner in the player's colour
+		const ffaOwner = this.scene.battle.playerCount > 2 && pokemon.side.name ? pokemon.side : null;
+		let buf = '<div class="statbar' + (this.isFrontSprite ? ' lstatbar' : ' rstatbar') + this.getClassForPosition(pokemon.slot) +
+			(ffaOwner ? ` ffa-statbar ffa-p${ffaOwner.n + 1}` : '') + '" style="display: none">';
 		const ignoreNick = this.isFrontSprite && (this.scene.battle.ignoreOpponent || this.scene.battle.ignoreNicks);
 		buf += `<strong>${BattleLog.escapeHTML(ignoreNick ? pokemon.speciesForme : pokemon.name)}`;
 		const gender = pokemon.gender;
@@ -2785,7 +2979,12 @@ export class PokemonSprite extends Sprite {
 			buf += ` <img src="${Dex.resourcePrefix}sprites/types/Tera${pokemon.terastallized}.png" alt="Tera-${pokemon.terastallized}" style="vertical-align:text-bottom;" height="16" width="16" />`;
 		}
 
-		buf += `</strong><div class="hpbar"><div class="hptext"></div><div class="hptextborder"></div><div class="prevhp"><div class="hp"></div></div><div class="status"></div>`;
+		buf += `</strong>`;
+		// Royale: with trainers the name is already above each trainer
+		if (ffaOwner && !this.scene.trainers) {
+			buf += `<div class="ffa-owner ffa-name">${BattleLog.escapeHTML(ffaOwner.name)}</div>`;
+		}
+		buf += `<div class="hpbar"><div class="hptext"></div><div class="hptextborder"></div><div class="prevhp"><div class="hp"></div></div><div class="status"></div>`;
 		buf += `</div>`;
 		return buf;
 	}

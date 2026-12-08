@@ -780,6 +780,10 @@ class MainMenuPanel extends PSRoomPanel<MainMenuRoom> {
 						<p><a class="mainmenu2 mainmenu button" href="teambuilder">{TL`[Teambuilder]`}</a></p>
 						<p><a class={"mainmenu3 mainmenu" + onlineButton} href="ladder">{TL`Ladder`}</a></p>
 						<p><a class={"mainmenu4 mainmenu" + onlineButton} href="view-tournaments-all">{TL`Tournaments`}</a></p>
+						{/* Royale */}
+						<p><button class={"mainmenu4 mainmenu" + onlineButton} data-href="royale-create">
+							Crear Random Royale
+						</button></p>
 					</div>
 
 					<div class="menugroup">
@@ -1036,6 +1040,17 @@ export class TeamForm extends preact.Component<{
 		}
 		if (rule === 'itemclause') this.itemClause = checked;
 	};
+	/** Royale: opens the Random Royale panel with this form's rules; its "Retar" fills this form back */
+	openRoyaleConfig = (ev: Event) => {
+		const customRules = this.customRules ? this.customRuleText.split('\n').map(rule => rule.trim()).filter(Boolean) : [];
+		if (PS.rooms['royale-create']) PS.leave('royale-create' as RoomID);
+		PS.join('royale-create' as RoomID, {
+			parentElem: ev.currentTarget as HTMLElement,
+			args: { code: this.addCustomRules(this.format, customRules) },
+		});
+		ev.stopImmediatePropagation();
+		ev.preventDefault();
+	};
 	handleClick = (ev: Event) => {
 		let target = ev.target as HTMLButtonElement | null;
 		while (target && target !== this.base) {
@@ -1092,6 +1107,12 @@ export class TeamForm extends preact.Component<{
 					<TeamDropdown format={this.props.teamFormat || this.format} />
 				</label>
 			</p>
+			{this.props.selectType === 'challenge' && !this.props.format && formatId === 'gen9randomroyale' && <p>
+				{/* Royale: the rules are set in the Random Royale panel, which comes back here with them */}
+				<button type="button" class="button" onClick={this.openRoyaleConfig}>
+					<i class="fa fa-cog" aria-hidden></i> Configurar Random Royale
+				</button>
+			</p>}
 			{showCustomRules && (!this.customRules ? <p>
 				<label class="checkbox"><input
 					type="checkbox" name="customrules" checked={this.customRules} onChange={this.toggleCustomRule}

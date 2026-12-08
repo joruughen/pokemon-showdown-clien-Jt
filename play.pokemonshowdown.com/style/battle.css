@@ -901,3 +901,185 @@ License: GPLv2
 		border-bottom: 2px solid #444444;
 	}
 }
+
+/*********************************************************
+ * Royale: free-for-all (up to 8 players)
+ *********************************************************/
+
+/* one colour per player; readable on light and dark backgrounds */
+.ffa-p1 { --ffa-color: #d62f2f; }
+.ffa-p2 { --ffa-color: #1f6fe0; }
+.ffa-p3 { --ffa-color: #1f9a46; }
+.ffa-p4 { --ffa-color: #d98200; }
+.ffa-p5 { --ffa-color: #9b3fc9; }
+.ffa-p6 { --ffa-color: #0d9aa6; }
+.ffa-p7 { --ffa-color: #d9308a; }
+.ffa-p8 { --ffa-color: #7f8f1a; }
+.ffa-name { color: var(--ffa-color); font-weight: bold; }
+.ffa-name.ffa-p1 { color: #d62f2f; }
+.ffa-name.ffa-p2 { color: #1f6fe0; }
+.ffa-name.ffa-p3 { color: #1f9a46; }
+.ffa-name.ffa-p4 { color: #d98200; }
+.ffa-name.ffa-p5 { color: #9b3fc9; }
+.ffa-name.ffa-p6 { color: #0d9aa6; }
+.ffa-name.ffa-p7 { color: #d9308a; }
+.ffa-name.ffa-p8 { color: #7f8f1a; }
+.dark .ffa-name.ffa-p1 { color: #ff6b6b; }
+.dark .ffa-name.ffa-p2 { color: #6aa8ff; }
+.dark .ffa-name.ffa-p3 { color: #4cd37a; }
+.dark .ffa-name.ffa-p4 { color: #ffb43a; }
+.dark .ffa-name.ffa-p5 { color: #cf8cf5; }
+.dark .ffa-name.ffa-p6 { color: #3fd4e0; }
+.dark .ffa-name.ffa-p7 { color: #ff7ab8; }
+.dark .ffa-name.ffa-p8 { color: #c4d64a; }
+.statbar.ffa-statbar {
+	border-left: 4px solid var(--ffa-color);
+	border-radius: 3px;
+	background: rgba(255,255,255,0.35);
+}
+/* Royale: with trainers the statbars look like in a normal battle (no card or colour bar; the trainer says whose it is) */
+.battle-trainers .statbar.ffa-statbar {
+	background: none;
+	border-left: 0;
+	border-radius: 0;
+}
+.statbar .ffa-owner {
+	font-size: 8pt;
+	text-align: center;
+	margin: -2px -15px 1px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-shadow: #FFFFFF 1px 1px 0, #FFFFFF 1px -1px 0, #FFFFFF -1px 1px 0, #FFFFFF -1px -1px 0;
+}
+.ffa-hl {
+	filter: drop-shadow(0 0 3px #ffe600) drop-shadow(0 0 7px #ffe600);
+}
+.statbar.ffa-hl {
+	filter: none;
+	outline: 3px solid #ffe600;
+	box-shadow: 0 0 10px 3px #ffe600;
+	z-index: 50;
+}
+/* Royale: with trainers only the Pokémon's sprite glows (not its statbar, trainer or Poké Balls) */
+.battle-trainers .ffa-trainer.ffa-hl {
+	filter: none;
+}
+.battle-trainers .statbar.ffa-hl {
+	outline: none;
+	box-shadow: none;
+}
+.ffa-plates {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+}
+.ffa-trainer {
+	position: absolute;
+	width: 112px;
+	text-align: center;
+	z-index: 1;
+}
+.ffa-trainer strong {
+	display: block;
+	font-size: 10pt;
+	margin-bottom: 2px;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-shadow: #FFFFFF 1px 1px 0, #FFFFFF 1px -1px 0, #FFFFFF -1px 1px 0, #FFFFFF -1px -1px 0;
+}
+.ffa-trainer .trainersprite {
+	width: 86px;
+	height: 90px;
+	margin: 0 auto;
+	opacity: .9;
+	background: transparent none no-repeat scroll center top;
+}
+.ffa-trainer .trainersprite:not(.noflip) {
+	transform: scaleX(-1);
+}
+.ffa-trainer .teamicons {
+	width: 108px;
+	height: 27px;
+	margin: 0 auto;
+}
+.ffa-trainer .teamicons span {
+	float: left;
+	margin: -2px -4px -1px 0;
+	transform: scale(0.9);
+	transform-origin: 0 0;
+	width: 40px;
+	height: 30px;
+}
+.ffa-plate {
+	position: absolute;
+	width: 180px;
+	text-align: center;
+	background: rgba(255,255,255,0.75);
+	border: 2px solid var(--ffa-color);
+	border-radius: 6px;
+	padding: 1px 2px 0;
+	z-index: 2;
+	line-height: 1.1;
+}
+.ffa-plate strong {
+	display: block;
+	font-size: 9pt;
+	color: #222222;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	border-bottom: 3px solid var(--ffa-color);
+}
+.ffa-plate .teamicons {
+	width: 174px;
+	height: 24px;
+	margin: 1px auto 0;
+}
+.ffa-plate .teamicons span {
+	float: left;
+	margin: -4px -11px -8px -1px;
+	transform: scale(0.7);
+	transform-origin: 0 0;
+	width: 40px;
+	height: 30px;
+}
+.ffa-plate.ffa-hl {
+	filter: none;
+	box-shadow: 0 0 10px 3px #ffe600;
+}
+.battle-wide .turn {
+	left: 4px;
+	top: 4px;
+	font-size: 11pt;
+	padding: 1px 6px;
+}
+.battle-wide .messagebar {
+	left: 200px;
+	right: 200px;
+}
+.battle-wide .leftbar, .battle-wide .rightbar {
+	display: none;
+}
+/* the scene itself stays light in dark mode */
+.dark .battle .ffa-name.ffa-p1 { color: #d62f2f; }
+.dark .battle .ffa-name.ffa-p2 { color: #1f6fe0; }
+.dark .battle .ffa-name.ffa-p3 { color: #1f9a46; }
+.dark .battle .ffa-name.ffa-p4 { color: #d98200; }
+.dark .battle .ffa-name.ffa-p5 { color: #9b3fc9; }
+.dark .battle .ffa-name.ffa-p6 { color: #0d9aa6; }
+.dark .battle .ffa-name.ffa-p7 { color: #d9308a; }
+.dark .battle .ffa-name.ffa-p8 { color: #7f8f1a; }
+
+.battle-wide .weather {
+	background-size: 100% 100%;
+}
+.battle-wide .weather em {
+	margin: 0 0 0 6px;
+	position: relative;
+	top: 440px;
+	font-size: 10pt;
+}

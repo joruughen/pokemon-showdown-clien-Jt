@@ -9,6 +9,8 @@ export class BattleSceneStub {
 	acceleration = NaN;
 	gen = NaN;
 	activeCount = NaN;
+	frameWidth = 640; // Royale
+	frameHeight = 360; // Royale
 	numericId = NaN;
 	timeOffset = NaN;
 	interruptionCount = NaN;
@@ -30,6 +32,9 @@ export class BattleSceneStub {
 	hideJoinButtons(): void { }
 	incrementTurn(): void { }
 	updateAcceleration(): void { }
+	// Royale: user animation speed
+	setSpeed(speed: number): void { }
+	setTrainers(on: boolean): void { }
 	message(message: string, hiddenMessage?: string): void { }
 	pause(): void { }
 	setMute(muted: boolean): void { }
@@ -51,6 +56,7 @@ export class BattleSceneStub {
 	startAnimations(): void { }
 	teamPreview(): void { }
 	resetSides(): void { }
+	highlightFFASide(n: number | null): void { }
 	updateGen(): void { }
 	updateSidebar(side: Side): void { }
 	updateSidebars(): void { }

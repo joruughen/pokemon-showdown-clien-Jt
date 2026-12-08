@@ -2554,3 +2554,69 @@ pre.textbox.textbox-empty[placeholder]:before {
 .dark .userlist span {
 	text-shadow: 1px 1px 0 #222222;
 }
+
+/* Royale: "Crear Random Royale" panel and animation speed selector */
+.rr-panel { max-height: 86vh; overflow-y: auto; font-size: 10pt; }
+.rr-panel h3 { margin: 0 0 2px; }
+.rr-panel h4 { margin: 0 0 5px; font-size: 10pt; color: #444; text-transform: uppercase; letter-spacing: .04em; }
+.rr-intro { margin: 0 0 8px !important; color: #555; font-size: 9pt; }
+.rr-section { margin: 0 0 10px; padding: 7px 9px 8px; background: rgba(255,255,255,.6); border: 1px solid #c3cdcd; border-radius: 6px; }
+.rr-sub { margin: 7px 0 3px !important; font-size: 9pt; color: #555; }
+.rr-chips, .rr-seg, .rr-row, .rr-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.rr-row { margin: 0 0 6px; }
+.rr-row > .rr-tip-block { flex: 1 1 140px; min-width: 0; }
+.rr-row .textbox { width: 100%; box-sizing: border-box; }
+.rr-code { background: #f3f6f6; font-family: monospace; font-size: 9pt; }
+.rr-tip { position: relative; display: inline-block; }
+.rr-tip-block { display: block; }
+.rr-tip-bubble {
+	position: fixed; z-index: 10000; display: none;
+	width: 240px; max-width: calc(100vw - 16px); box-sizing: border-box;
+	padding: 6px 8px; border-radius: 6px;
+	background: #2b3440; color: #fff; font-size: 9pt; line-height: 1.3; text-align: left; white-space: normal;
+	box-shadow: 0 2px 6px rgba(0,0,0,.35); pointer-events: none;
+}
+.rr-chip {
+	display: inline-flex; flex-direction: column; align-items: center; min-width: 56px; padding: 4px 8px;
+	border: 1px solid #aab; border-radius: 6px; background: #f5f7f7; cursor: pointer; line-height: 1.2; color: #666;
+}
+.rr-chip input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rr-chip small { font-size: 8pt; }
+.rr-chip.on { background: #4a7bd0; border-color: #2c5aa8; color: #fff; }
+.rr-chip:focus-within, .rr-seg label:focus-within { outline: 2px solid #8fb2ee; outline-offset: 1px; }
+.rr-seg label { display: inline-block; padding: 3px 10px; border: 1px solid #aab; border-radius: 6px; background: #f5f7f7; cursor: pointer; color: #555; }
+.rr-seg label.on { background: #4a7bd0; border-color: #2c5aa8; color: #fff; }
+.rr-seg input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rr-gimmicks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.rr-gimmick { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.rr-gimmick.off { opacity: .55; }
+.rr-stepper { display: inline-flex; align-items: center; gap: 3px; }
+.rr-stepper small { color: #666; font-size: 8pt; margin-right: 2px; }
+.rr-stepper .button { padding: 0 7px; min-width: 22px; }
+.rr-stepper output { display: inline-block; min-width: 14px; text-align: center; font-weight: bold; }
+.rr-rules { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 12px; }
+.rr-rule { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; }
+.rr-rule .checkbox { margin: 0; }
+.rr-badge { font-size: 7.5pt; line-height: 1; padding: 2px 5px; border-radius: 8px; background: #d9efd9; color: #2a6b2a; border: 1px solid #a9d3a9; white-space: nowrap; }
+.rr-turn { font-size: 9pt; color: #555; white-space: nowrap; }
+.rr-turn input { width: 3.4em; padding: 1px 3px; }
+.rr-error { color: #c0341d; font-weight: bold; margin: 4px 0 !important; font-size: 9pt; }
+.rr-actions { margin-top: 8px; }
+.rr-actions > .rr-tip-block { flex: 1 1 180px; }
+.rr-main { width: 100%; padding: 7px 10px; }
+.rr-links { margin-bottom: 0 !important; }
+.rr-speed { position: absolute; left: 4px; top: 0; z-index: 5; font-size: 8pt; white-space: nowrap; color: #555; }
+.rr-speed .button { padding: 0 5px; font-size: 8pt; min-width: 0; }
+.rr-speed .button.cur { background: #4a7bd0; color: #fff; border-color: #2c5aa8; }
+.rr-controls-pane { position: absolute; left: 0; bottom: 0; overflow-y: auto; scrollbar-width: thin; border-right: 1px solid #AAA; }
+.rr-controls-pane .battle-controls { position: static; width: auto; padding: 0 6px 12px; }
+.rr-controls-bar { display: flex; align-items: center; justify-content: space-between; min-height: 24px; padding-top: 4px; }
+.rr-controls-bar .rr-speed { position: static; }
+.rr-controls-bar .timerbutton { float: none; }
+.dark .rr-panel h4, .dark .rr-intro, .dark .rr-sub { color: #bbb; }
+.dark .rr-section { background: rgba(0,0,0,.2); border-color: #445; }
+.dark .rr-speed { color: #bbb; }
+@media (max-width: 480px) {
+	.rr-gimmicks, .rr-rules { grid-template-columns: 1fr; }
+	.rr-chip { min-width: 52px; padding: 4px 6px; }
+}
